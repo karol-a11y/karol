@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kierunki</title>
+  <style>
+    :root {
+      font-family: Arial, sans-serif;
+      color-scheme: dark;
+      background: #555a60;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      background: #555a60;
+    }
+
+    main {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px 24px 92px;
+    }
+
+    .arrow-stage {
+      position: relative;
+      width: min(78vmin, 620px);
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+    }
+
+    .arrow {
+      position: absolute;
+      width: 66%;
+      height: 90%;
+      background: #2adc4c;
+      clip-path: polygon(
+        34% 0,
+        66% 0,
+        66% 47%,
+        100% 47%,
+        50% 100%,
+        0 47%,
+        34% 47%
+      );
+      filter: drop-shadow(0 8px 2px rgb(0 0 0 / 26%));
+      transform: rotate(180deg);
+      transition: background-color 100ms linear;
+    }
+
+    .countdown {
+      position: absolute;
+      z-index: 1;
+      width: 34%;
+      height: 24%;
+      display: grid;
+      place-items: center;
+      font-size: clamp(70px, 18vmin, 150px);
+      font-weight: 800;
+      line-height: 1;
+      color: #f5f5f5;
+      text-shadow: 3px 4px 0 rgb(0 0 0 / 42%);
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .controls {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      display: flex;
+      gap: 10px;
+      transform: translateX(-50%);
+      padding: 8px;
+      border: 1px solid rgb(255 255 255 / 15%);
+      border-radius: 8px;
+      background: rgb(32 36 40 / 90%);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+    }
+
+    button {
+      width: 48px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 6px;
+      color: #f5f5f5;
+      background: #474d53;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #5b626a;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #f1c84b;
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 540px) {
+      main {
+        padding-inline: 8px;
+      }
+
+      .arrow-stage {
+        width: 94vmin;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="arrow-stage" aria-label="Kierunek">
+      <div id="arrow" class="arrow"></div>
+      <div id="countdown" class="countdown">6</div>
+    </div>
+  </main>
+
+  <div class="controls">
+    <button id="toggleButton" type="button" title="Pauza" aria-label="Pauza">❚❚</button>
+    <button id="resetButton" type="button" title="Od początku" aria-label="Od początku">↻</button>
+    <button id="fullscreenButton" type="button" title="Pełny ekran" aria-label="Pełny ekran">⛶</button>
+  </div>
+
+  <script>
+    const directions = [
+      { name: "góra", angle: 180 },
+      { name: "prawo", angle: 270 },
+      { name: "dół", angle: 0 },
+      { name: "lewo", angle: 90 }
+    ];
+
+    const cycleMs = 6000;
+    const warningMs = 3000;
+    const dangerRemainingMs = 1500;
+    const colors = {
+      ready: "#2adc4c",
+      warning: "#ffcd2d",
+      danger: "#f53c37"
+    };
+
+    const arrow = document.getElementById("arrow");
+    const countdown = document.getElementById("countdown");
+    const toggleButton = document.getElementById("toggleButton");
+    const resetButton = document.getElementById("resetButton");
+    const fullscreenButton = document.getElementById("fullscreenButton");
+
+    let directionIndex = 0;
+    let running = true;
+    let elapsedBeforeStart = 0;
+    let startedAt = performance.now();
+    let frameId = null;
+    let lastNumber = null;
+    let lastColor = null;
+
+    function getElapsed(now) {
+      return elapsedBeforeStart + (running ? now - startedAt : 0);
+    }
+
+    function updateDirection() {
+      const direction = directions[directionIndex];
+      arrow.style.transform = `rotate(${direction.angle}deg)`;
+      arrow.parentElement.setAttribute("aria-label", direction.name);
+    }
+
+    function render(now) {
+      let elapsed = getElapsed(now);
+
+      while (elapsed >= cycleMs) {
+        elapsed -= cycleMs;
+        directionIndex = (directionIndex + 1) % directions.length;
+        elapsedBeforeStart = elapsed;
+        startedAt = now;
+        updateDirection();
+      }
+
+      const remainingMs = cycleMs - elapsed;
+      const number = Math.max(1, Math.ceil(remainingMs / 1000));
+      const color =
+        remainingMs <= dangerRemainingMs
+          ? colors.danger
+          : elapsed >= warningMs
+            ? colors.warning
+            : colors.ready;
+
+      if (number !== lastNumber) {
+        countdown.textContent = number;
+        lastNumber = number;
+      }
+
+      if (color !== lastColor) {
+        arrow.style.backgroundColor = color;
+        lastColor = color;
+      }
+
+      if (running) {
+        frameId = requestAnimationFrame(render);
+      }
+    }
+
+    function setRunning(nextRunning) {
+      if (running === nextRunning) {
+        return;
+      }
+
+      const now = performance.now();
+
+      if (nextRunning) {
+        startedAt = now;
+        running = true;
+        toggleButton.textContent = "❚❚";
+        toggleButton.title = "Pauza";
+        toggleButton.setAttribute("aria-label", "Pauza");
+        frameId = requestAnimationFrame(render);
+      } else {
+        elapsedBeforeStart = getElapsed(now);
+        running = false;
+        cancelAnimationFrame(frameId);
+        toggleButton.textContent = "▶";
+        toggleButton.title = "Start";
+        toggleButton.setAttribute("aria-label", "Start");
+        render(now);
+      }
+    }
+
+    toggleButton.addEventListener("click", () => {
+      setRunning(!running);
+    });
+
+    resetButton.addEventListener("click", () => {
+      cancelAnimationFrame(frameId);
+      directionIndex = 0;
+      elapsedBeforeStart = 0;
+      startedAt = performance.now();
+      lastNumber = null;
+      lastColor = null;
+      updateDirection();
+
+      if (running) {
+        frameId = requestAnimationFrame(render);
+      } else {
+        render(startedAt);
+      }
+    });
+
+    fullscreenButton.addEventListener("click", async () => {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    });
+
+    updateDirection();
+    frameId = requestAnimationFrame(render);
+  </script>
+</body>
+</html>
